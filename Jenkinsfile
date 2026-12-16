@@ -6,33 +6,18 @@ pipeline {
         skipDefaultCheckout()
     }
 
-    stages {
+    environment {
+        PYTHONPATH   = "${WORKSPACE}"
+        WIREMOCK_JAR = 'C:\\tools\\wiremock\\wiremock-jre8-standalone-2.35.2.jar'
+        JMETER_BAT   = 'C:\\apache-jmeter-5.6.3\\bin\\jmeter.bat'
+    }
 
+    stages {
         stage('Get Code') {
             steps {
-
                 checkout scm
-
-                bat '''
-                    echo ===== INFORMACION DEL AGENTE =====
-                    whoami
-                    hostname
-
-                    echo ===== WORKSPACE =====
-                    echo %WORKSPACE%
-
-                    echo ===== ARCHIVOS DEL PROYECTO =====
-                    dir
-
-                    echo ===== VERSIONES =====
-                    python --version
-                    git --version
-
-                    echo ===== COMMIT DESCARGADO =====
-                    git rev-parse --short HEAD
-                '''
+                bat 'whoami & hostname & echo %WORKSPACE%'
             }
         }
-
     }
 }
