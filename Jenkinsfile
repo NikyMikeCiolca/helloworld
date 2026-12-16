@@ -44,5 +44,51 @@ pipeline {
                 }
             }
         }
+
+        stage('Rest') {
+            steps {
+                script {
+                    try {
+                        startFlask()
+                        startWiremock()
+                        def rc = bat(returnStatus: true, script: 'python -m pytest --junitxml=result-rest.xml test\\rest')
+                        if (rc > 1) {
+                            error "Fallo grave en pruebas de integración (rc=${rc})"
+                        }
+                    } finally {
+                        stopPort(5000)
+                        stopPort(9090)
+                    }
+                }
+            }
+            post {
+                always {
+                    junit(
+                        allowEmptyResults: true,
+                        skipMarkingStageUnstable: true,
+                        skipMarkingBuildUnstable: true,
+                        testResults: 'result-rest.xml'
+                        )
+                }
+            }
+        }
     }
+}
+
+// funciones auxiliares
+
+def startFlask() {
+    bat '''
+        @echo off
+        start "flask" /B python -m flask --app app.api:api_application run --host 127.0.0.1 --port 5000 > flask.log 2>&1
+        curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:5000/calc/add/1/1
+    '''
+}
+
+def startWiremock() {
+    bat '''
+        @echo off
+        start "wiremock" /B java -jar "%WIREMOCK_JAR%" --port 9090 --root-dir test\\wiremock > wiremock.log 2>&1
+        curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:9090/calc/sqrt/64
+    '''
 }
