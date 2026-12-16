@@ -92,3 +92,8 @@ def startWiremock() {
         curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:9090/calc/sqrt/64
     '''
 }
+
+def stopPort(int port) {
+    bat(returnStatus: true, script: """@echo off
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :${port} ^| findstr LISTENING') do taskkill /F /T /PID %%a""")
+}
