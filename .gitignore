@@ -1,3 +1,16 @@
-result.xml
-__pycache__
-.pytest_cache
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Generated test reports
+result-*.xml
+*.jtl
+flake8.out
+bandit.sarif
