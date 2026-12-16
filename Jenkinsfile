@@ -20,4 +20,31 @@ pipeline {
             }
         }
     }
+
+
+    stage('Unit') {
+        steps {
+            script {
+                // Ejecutar las pruebas unitarias midiendo cobertura
+                def rc = bat(returnStatus: true, script: '''
+                    python -m coverage run --branch --source=app --omit=app\\__init__.py,app\\api.py -m pytest --junitxml=result-unit.xml test\\unit
+                ''')
+                // rc 1 = algun test falla. rc > 1 = fallo grave
+                if (rc > 1) {
+                    error "Fallo grave en pruebas unitarias (rc=${rc})"
+                }
+            }
+        }
+        post {
+            always {
+                junit(
+                    allowEmptyResults: true,
+                    skipMarkingStageUnstable: true,
+                    skipMarkingBuildUnstable: true,
+                    testResults: 'result-unit.xml'
+                )
+            }
+        }
+    }
+
 }
