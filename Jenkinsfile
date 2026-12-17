@@ -116,6 +116,39 @@ pipeline {
                 }
             }
         }
+        stage('Performance') {
+            steps {
+                script {
+                    try {
+                        startFlask()
+                        bat '''
+                            if exist flask.jtl del flask.jtl
+                            call "%JMETER_BAT%" -n -t test\\jmeter\\flask.jmx -l flask.jtl
+                        '''
+                        perfReport sourceDataFiles: 'flask.jtl'
+                    } finally {
+                        stopPort(5000)
+                    }
+                }
+            }
+        }
+
+        stage('Coverage') {
+            steps {
+                bat 'python -m coverage xml -o coverage.xml'
+                recordCoverage(
+                    enabledForFailure: true,
+                    tools: [[parser: 'COBERTURA', pattern: 'coverage.xml']],
+                    sourceCodeRetention: 'EVERY_BUILD',
+                    qualityGates: [
+                        [threshold: 95.0, metric: 'LINE',   baseline: 'PROJECT', criticality: 'UNSTABLE'],
+                        [threshold: 85.0, metric: 'LINE',   baseline: 'PROJECT', criticality: 'FAILURE'],
+                        [threshold: 90.0, metric: 'BRANCH', baseline: 'PROJECT', criticality: 'UNSTABLE'],
+                        [threshold: 80.0, metric: 'BRANCH', baseline: 'PROJECT', criticality: 'FAILURE']
+                    ]
+                )
+            }
+        }
     }
 }
 
@@ -165,6 +198,5 @@ int countSarifFindings(String file) {
         returnStdout: true,
         script: """@python -c "import json; d=json.load(open('${file}', encoding='utf-8')); print(len(d['runs'][0].get('results', [])))" """
     )
-
     return out.trim().toInteger()
 }
