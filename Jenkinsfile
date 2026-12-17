@@ -72,6 +72,24 @@ pipeline {
                 }
             }
         }
+
+        stage('Static') {
+            steps {
+                script {
+                    bat 'python -m flake8 --exit-zero --format=pylint app > flake8.out'
+
+                    recordIssues tools: [
+                        flake8(name: 'Flake8', pattern: 'flake8.out')
+                    ],
+                    skipPublishingChecks: true
+
+                    int n = countLines('flake8.out')
+                    echo "Hallazgos flake8: ${n}"
+
+                    checkThreshold(n, 8, 10, 'flake8')
+                }
+            }
+        }
     }
 }
 
@@ -96,4 +114,22 @@ def startWiremock() {
 def stopPort(int port) {
     bat(returnStatus: true, script: """@echo off
 for /f "tokens=5" %%a in ('netstat -ano ^| findstr :${port} ^| findstr LISTENING') do taskkill /F /T /PID %%a""")
+}
+
+int countLines(String file) {
+    def out = bat(
+        returnStdout: true,
+        script: "@python -c \"print(sum(1 for l in open('${file}') if l.strip()))\""
+    )
+    return out.trim().toInteger()
+}
+
+def checkThreshold(int n, int unstableAt, int failAt, String tool) {
+    if (n >= failAt) {
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+            error("${tool}: ${n} hallazgos (>= ${failAt})")
+        }
+    } else if (n >= unstableAt) {
+        unstable("${tool}: ${n} hallazgos (>= ${unstableAt})")
+    }
 }
