@@ -90,6 +90,32 @@ pipeline {
                 }
             }
         }
+
+        stage('Security Test') {
+            steps {
+                script {
+                    bat 'python -m bandit --exit-zero -r app -f sarif -o bandit.sarif'
+
+                    recordIssues(
+                        enabledForFailure: true,
+                        skipPublishingChecks: true,
+                        tools: [
+                            sarif(
+                                id: 'bandit',
+                                name: 'Bandit',
+                                pattern: 'bandit.sarif'
+                            )
+                        ]
+                    )
+
+                    int n = countSarifFindings('bandit.sarif')
+
+                    echo "Hallazgos Bandit: ${n}"
+
+                    checkThreshold(n, 2, 4, 'bandit')
+                }
+            }
+        }
     }
 }
 
@@ -132,4 +158,13 @@ def checkThreshold(int n, int unstableAt, int failAt, String tool) {
     } else if (n >= unstableAt) {
         unstable("${tool}: ${n} hallazgos (>= ${unstableAt})")
     }
+}
+
+int countSarifFindings(String file) {
+    def out = bat(
+        returnStdout: true,
+        script: """@python -c "import json; d=json.load(open('${file}', encoding='utf-8')); print(len(d['runs'][0].get('results', [])))" """
+    )
+
+    return out.trim().toInteger()
 }
