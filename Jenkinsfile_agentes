@@ -1,0 +1,51 @@
+pipeline {
+    agent none
+
+    options {
+        skipDefaultCheckout()
+    }
+
+    environment {
+        WIREMOCK_JAR = 'C:\\tools\\wiremock\\wiremock-jre8-standalone-2.35.2.jar'
+        JMETER_BAT   = 'C:\\apache-jmeter-5.6.3\\bin\\jmeter.bat'
+    }
+
+    stages {
+
+        stage('Get Code') {
+            agent {
+                label 'agente-1'
+            }
+
+            steps {
+                // limpiar el workspace antes de descargar el proyecto
+                deleteDir()
+
+                // obtener el codigo del repositorio
+                checkout scm
+
+                // identificar el agente y su workspace
+                bat '''
+                    echo ===== GET CODE =====
+                    whoami
+                    hostname
+                    echo WORKSPACE=%WORKSPACE%
+                '''
+
+                // guardar el codigo para compartirlo con los demas agentes
+                stash(
+                    name: 'source',
+                    includes: '**/*'
+                )
+            }
+
+            post {
+                always {
+                    // limpiar el workspace tras guardar el codigo
+                    deleteDir()
+                }
+            }
+        }
+
+    }
+}
