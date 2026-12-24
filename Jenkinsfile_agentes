@@ -35,6 +35,110 @@ pipeline {
                 }
             }
         }
+
+
+        stage('Parallel Tests') {
+            parallel {
+            
+                stage('Unit and Coverage') {
+                    agent {
+                        label 'agente-1'
+                    }
+
+                    stages {
+                    
+                        stage('Unit') {
+                            steps {
+                                // prepara el workspace y recupera el codigo
+                                deleteDir()
+                                unstash 'source'
+
+                                showAgentInfo('Unit')
+
+                                script {
+                                    withEnv(["PYTHONPATH=${env.WORKSPACE}"]) {
+                                    
+                                        def rc = bat(
+                                            returnStatus: true,
+                                            script: '''
+                                                python -m coverage run --branch --source=app --omit=app\\__init__.py,app\\api.py -m pytest --junitxml=result-unit.xml test\\unit
+                                            '''
+                                        )
+
+                                        if (rc > 1) {
+                                            error "Fallo grave en pruebas unitarias (rc=${rc})"
+                                        }
+                                    }
+                                }
+                            }
+
+                            post {
+                                always {
+                                    junit(
+                                        allowEmptyResults: true,
+                                        skipMarkingStageUnstable: true,
+                                        skipMarkingBuildUnstable: true,
+                                        testResults: 'result-unit.xml'
+                                    )
+                                }
+                            }
+                        }
+
+                        stage('Coverage') {
+                            steps {
+                                showAgentInfo('Coverage')
+
+                                // genera el informe con los datos de unit
+                                bat 'python -m coverage xml -o coverage.xml'
+
+                                recordCoverage(
+                                    enabledForFailure: true,
+                                    tools: [[
+                                        parser: 'COBERTURA',
+                                        pattern: 'coverage.xml'
+                                    ]],
+                                    sourceCodeRetention: 'EVERY_BUILD',
+                                    qualityGates: [
+                                        [
+                                            threshold: 95.0,
+                                            metric: 'LINE',
+                                            baseline: 'PROJECT',
+                                            criticality: 'UNSTABLE'
+                                        ],
+                                        [
+                                            threshold: 85.0,
+                                            metric: 'LINE',
+                                            baseline: 'PROJECT',
+                                            criticality: 'FAILURE'
+                                        ],
+                                        [
+                                            threshold: 90.0,
+                                            metric: 'BRANCH',
+                                            baseline: 'PROJECT',
+                                            criticality: 'UNSTABLE'
+                                        ],
+                                        [
+                                            threshold: 80.0,
+                                            metric: 'BRANCH',
+                                            baseline: 'PROJECT',
+                                            criticality: 'FAILURE'
+                                        ]
+                                    ]
+                                )
+                            }
+                        }
+                    }
+
+                    post {
+                        always {
+                            deleteDir()
+                        }
+                    }
+                }
+
+            }
+        }
+
     }
 }
 
