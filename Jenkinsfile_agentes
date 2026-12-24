@@ -258,8 +258,7 @@ def startFlask() {
 
             start "flask" /B python -m flask --app app.api:api_application run --host 127.0.0.1 --port 5000 > flask.log 2>&1
 
-            curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:5000/calc/add/1/1
-
+            curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:5000/calc/add/1/1 2>nul
             if errorlevel 1 (
                 echo ERROR: Flask no responde en el puerto 5000.
 
@@ -309,7 +308,7 @@ def startWiremock() {
 
             start "wiremock" /B java -jar "%WIREMOCK_JAR%" --port 9090 --root-dir test\\wiremock > wiremock.log 2>&1
 
-            curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:9090/__admin/mappings
+            curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:9090/__admin/mappings 2>nul
 
             if errorlevel 1 (
                 echo ERROR: WireMock no responde en el puerto 9090.
