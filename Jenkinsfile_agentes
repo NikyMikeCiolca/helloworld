@@ -139,6 +139,90 @@ pipeline {
             }
         }
 
+
+        stage('Rest and Performance') {
+            agent {
+                label 'agente-2'
+            }
+
+            stages {
+            
+                stage('Rest') {
+                    steps {
+                        // prepara el workspace y recupera el codigo
+                        deleteDir()
+                        unstash 'source'
+
+                        showAgentInfo('Rest')
+
+                        script {
+                            withEnv(["PYTHONPATH=${env.WORKSPACE}"]) {
+                            
+                                try {
+                                    startFlask()
+                                    startWiremock()
+
+                                    def rc = bat(
+                                        returnStatus: true,
+                                        script: 'python -m pytest --junitxml=result-rest.xml test\\rest'
+                                    )
+
+                                    if (rc > 1) {
+                                        error "Fallo grave en pruebas de integracion (rc=${rc})"
+                                    }
+
+                                } finally {
+                                    stopPort(5000)
+                                    stopPort(9090)
+                                }
+                            }
+                        }
+                    }
+
+                    post {
+                        always {
+                            junit(
+                                allowEmptyResults: true,
+                                skipMarkingStageUnstable: true,
+                                skipMarkingBuildUnstable: true,
+                                testResults: 'result-rest.xml'
+                            )
+                        }
+                    }
+                }
+
+                stage('Performance') {
+                    steps {
+                        showAgentInfo('Performance')
+
+                        script {
+                            withEnv(["PYTHONPATH=${env.WORKSPACE}"]) {
+                            
+                                try {
+                                    startFlask()
+
+                                    bat '''
+                                        if exist flask.jtl del flask.jtl
+                                        call "%JMETER_BAT%" -n -t test\\jmeter\\flask.jmx -l flask.jtl
+                                    '''
+
+                                    perfReport sourceDataFiles: 'flask.jtl'
+
+                                } finally {
+                                    stopPort(5000)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            post {
+                always {
+                    deleteDir()
+                }
+            }
+        }
     }
 }
 
@@ -150,4 +234,30 @@ hostname
 echo NODE_NAME=%NODE_NAME%
 echo WORKSPACE=%WORKSPACE%
 """
+}
+
+def startFlask() {
+    bat '''
+        @echo off
+        start "flask" /B python -m flask --app app.api:api_application run --host 127.0.0.1 --port 5000 > flask.log 2>&1
+        curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:5000/calc/add/1/1 2>nul
+    '''
+}
+
+def startWiremock() {
+    bat '''
+        @echo off
+        start "wiremock" /B java -jar "%WIREMOCK_JAR%" --port 9090 --root-dir test\\wiremock > wiremock.log 2>&1
+        curl.exe -fsS --retry 15 --retry-delay 1 --retry-connrefused -o nul http://127.0.0.1:9090/calc/sqrt/64 2>nul
+    '''
+}
+
+def stopPort(int port) {
+    bat(
+        returnStatus: true,
+        script: """@echo off
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr :${port} ^| findstr LISTENING') do taskkill /F /T /PID %%a >nul 2>&1
+exit /b 0
+"""
+    )
 }
