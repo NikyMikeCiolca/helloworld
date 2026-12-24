@@ -1,30 +1,39 @@
+pipeline {
+    agent none
 
-stage('Get Code') {
-    agent {
-        label 'principal'
+    options {
+        skipDefaultCheckout()
     }
 
-    steps {
-        // limpia el workspace antes de descargar el proyecto
-        deleteDir()
+    stages {
+        stage('Get Code') {
+            agent {
+                label 'principal'
+            }
 
-        // descarga el codigo desde github
-        checkout scm
+            steps {
+                // limpia el workspace antes de descargar el proyecto
+                deleteDir()
 
-        showAgentInfo('Get Code')
+                // descarga el codigo desde github
+                checkout scm
 
-        // guarda el codigo para las ramas paralelas
-        stash(
-            name: 'source',
-            includes: '**/*',
-            excludes: '.git/**'
-        )
-    }
+                showAgentInfo('Get Code')
 
-    post {
-        always {
-            // elimina los archivos despues de guardarlos
-            deleteDir()
+                // guarda el codigo para las ramas paralelas
+                stash(
+                    name: 'source',
+                    includes: '**/*',
+                    excludes: '.git/**'
+                )
+            }
+
+            post {
+                always {
+                    // elimina los archivos despues de guardarlos
+                    deleteDir()
+                }
+            }
         }
     }
 }
