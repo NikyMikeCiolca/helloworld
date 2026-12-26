@@ -150,7 +150,6 @@ pipeline {
                        
                         stage('Rest') {
                             steps {
-                                // prepara el workspace y recupera el codigo
                                 deleteDir()
                                 unstash 'source'
         
@@ -218,6 +217,97 @@ pipeline {
                         }
                     }
         
+                    post {
+                        always {
+                            deleteDir()
+                        }
+                    }
+                }
+
+                stage('Static') {
+                    agent {
+                        label 'principal'
+                    }
+
+                    steps {
+                        deleteDir()
+                        unstash 'source'
+
+                        showAgentInfo('Static')
+
+                        script {
+                            withEnv(["PYTHONPATH=${env.WORKSPACE}"]) {
+                            
+                                // ejecuta Flake8 y genera el informe
+                                bat 'python -m flake8 --exit-zero --format=pylint app > flake8.out'
+
+                                // publica los resultados mediante Warnings-NG
+                                recordIssues(
+                                    tools: [
+                                        flake8(
+                                            name: 'Flake8',
+                                            pattern: 'flake8.out'
+                                        )
+                                    ],
+                                    skipPublishingChecks: true
+                                )
+
+                                // cuenta los hallazgos detectados
+                                int n = countLines('flake8.out')
+
+                                echo "Hallazgos flake8: ${n}"
+
+                                // aplica los umbrales de calidad
+                                checkThreshold(n, 8, 10, 'flake8')
+                            }
+                        }
+                    }
+
+                    post {
+                        always {
+                            deleteDir()
+                        }
+                    }
+                }
+
+                stage('Security Test') {
+                    agent {
+                        label 'principal'
+                    }
+
+                    steps {
+                        deleteDir()
+                        unstash 'source'
+
+                        showAgentInfo('Security Test')
+
+                        script {
+                            withEnv(["PYTHONPATH=${env.WORKSPACE}"]) {
+                            
+                                // ejecuta Bandit y genera el informe SARIF
+                                bat 'python -m bandit --exit-zero -r app -f sarif -o bandit.sarif'
+
+                                recordIssues(
+                                    enabledForFailure: true,
+                                    skipPublishingChecks: true,
+                                    tools: [
+                                        sarif(
+                                            id: 'bandit',
+                                            name: 'Bandit',
+                                            pattern: 'bandit.sarif'
+                                        )
+                                    ]
+                                )
+
+                                int n = countSarifFindings('bandit.sarif')
+
+                                echo "Hallazgos Bandit: ${n}"
+
+                                checkThreshold(n, 2, 4, 'bandit')
+                            }
+                        }
+                    }
+
                     post {
                         always {
                             deleteDir()
@@ -336,4 +426,32 @@ for /f "tokens=5" %%a in ('netstat -ano -p tcp ^| findstr /R /C:":${port} .*LIST
 exit /b 0
 """
     )
+}
+
+int countLines(String file) {
+    def out = bat(
+        returnStdout: true,
+        script: "@python -c \"print(sum(1 for l in open('${file}', encoding='utf-8') if l.strip()))\""
+    )
+
+    return out.trim().toInteger()
+}
+
+int countSarifFindings(String file) {
+    def out = bat(
+        returnStdout: true,
+        script: """@python -c "import json; d=json.load(open('${file}', encoding='utf-8')); print(sum(len(run.get('results', [])) for run in d.get('runs', [])))" """
+    )
+
+    return out.trim().toInteger()
+}
+
+def checkThreshold(int n, int unstableAt, int failAt, String tool) {
+    if (n >= failAt) {
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+            error("${tool}: ${n} hallazgos (>= ${failAt})")
+        }
+    } else if (n >= unstableAt) {
+        unstable("${tool}: ${n} hallazgos (>= ${unstableAt})")
+    }
 }
